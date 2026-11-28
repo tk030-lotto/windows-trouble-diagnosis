@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; form-action 'none';">
+    <title>Windowsトラブル診断 | Windows PCトラブルシューティングシステム</title>
+    <meta name="description" content="Windowsの不具合を症状から診断。原因を特定し、具体的な解決策（処方箋）を提示する無料ローカル処理ツールです。">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%233b82f6' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 12h-4l-3 9L9 3l-3 9H2'/%3E%3C/svg%3E">
+    <style>
+        :root {
+            --bg-app: #09090b;             /* アプリケーション全体背景（漆黒 Zinc-950） */
+            --bg-card: #121215;            /* カード・パネル・モーダル背景 */
+            --bg-card-hover: #18181c;      /* カード・ボタンホバー時背景 */
+            --bg-inset: #050506;           /* テーブルヘッダー・入力欄・インセット背景 */
+            --border-color: #27272a;       /* 標準ボーダー（Zinc-800） */
+            --border-color-hover: #3f3f46; /* ホバー・フォーカス時ボーダー（Zinc-700） */
+            --text-primary: #f4f4f5;       /* 主見出し・メインテキスト（Zinc-100） */
+            --text-secondary: #a1a1aa;     /* 本文・表データ・サブテキスト（Zinc-400） */
+            --text-muted: #71717a;         /* プレースホルダー・単位・メタ情報（Zinc-500） */
+            --accent-blue: #3b82f6;        /* アクティブ・リンク・選択（ボタン背景: #2563eb） */
+            --accent-emerald: #10b981;     /* 成功・完了・ポジティブ指標 */
+            --accent-amber: #f59e0b;       /* 警告・注意・確認指標 */
+            --accent-red: #ef4444;         /* 重大・エラー指標 */
+            --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
+            --font-mono: 'JetBrains Mono', 'Fira Code', Consolas, monospace;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: var(--font-sans);
+            background: var(--bg-app);
+            color: var(--text-primary);
+            min-height: 100vh;
+            padding: 24px 16px 64px;
+            display: flex;
+            justify-content: center;
+            line-height: 1.6;
+        }
+
+        .wrap { width: 100%; max-width: 660px; }
+
+        /* ─── HEADER ─── */
+        header { text-align: center; padding: 24px 0 18px; }
+
+        .logo-row {
+            display: flex; align-items: center; justify-content: center;
+            gap: 12px; margin-bottom: 6px;
+        }
+
+        .logo-icon {
+            width: 44px; height: 44px; border-radius: 8px;
+            background: linear-gradient(135deg, #1e3a8a, #2563eb);
+            display: flex; align-items: center; justify-content: center;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            flex-shrink: 0;
+        }
+
+        h1 {
+            font-size: 1.85rem; font-weight: 700; letter-spacing: -0.01em;
+            color: var(--text-primary);
+        }
+
+        .sub {
+            font-family: var(--font-mono);
+            font-size: 0.72rem; color: var(--text-muted);
+            letter-spacing: 0.08em; margin-bottom: 14px;
+        }
+
+        /* ECG line */
+        .ecg-wrap {
+            width: 100%; height: 32px; overflow: hidden; margin: 0 auto 4px;
+        }
+        .ecg-svg {
+            display: block; height: 32px;
+            animation: ecg 3s linear infinite;
+        }
+        .ecg-paused .ecg-svg { animation: none; }
+        @keyframes ecg { from { transform: translateX(0); } to { transform: translateX(-280px); } }
+
+        /* ─── SECURITY BADGE ─── */
+        .badge {
+            display: flex; align-items: flex-start; gap: 10px;
+            background: var(--bg-inset); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 12px 14px;
+            font-size: 0.75rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 20px;
+        }
+        .badge svg { flex-shrink: 0; margin-top: 2px; color: var(--accent-blue); }
+
+        /* ─── STEP INDICATOR ─── */
+        .step-bar {
+            display: flex; align-items: center; justify-content: center;
+            gap: 0; margin-bottom: 24px;
+        }
+        .snw { display: flex; flex-direction: column; align-items: center; gap: 5px; }
+        .sn {
+            width: 32px; height: 32px; border-radius: 50%;
+            border: 1px solid var(--border-color);
+            display: flex; align-items: center; justify-content: center;
+            font-family: var(--font-mono);
+            font-size: 0.78rem; font-weight: 600; color: var(--text-muted);
+            background: var(--bg-card); transition: 0.2s ease;
+        }
+        .sn.active { border-color: var(--accent-blue); color: var(--accent-blue); background: rgba(59, 130, 246, 0.08); }
+        .sn.done { border-color: var(--accent-emerald); background: var(--accent-emerald); color: #fff; font-size: 0.82rem; }
+        .slbl { font-size: 0.65rem; color: var(--text-muted); white-space: nowrap; }
+        .sn.active ~ .slbl,
+        .snw:has(.sn.active) .slbl { color: var(--accent-blue); font-weight: 500; }
+        .sc { width: 48px; height: 1px; background: var(--border-color); transition: 0.2s ease; margin-bottom: 18px; flex-shrink: 0; }
+        .sc.done { background: var(--accent-emerald); }
+
+        /* ─── CARD ─── */
+        .card {
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 20px; margin-bottom: 14px;
+            transition: border-color 0.15s ease;
+        }
+        .card:hover { border-color: var(--border-color-hover); }
+
+        .cat-pill {
+            display: inline-flex; align-items: center; gap: 6px;
+            background: var(--bg-inset); border: 1px solid var(--border-color);
+            border-radius: 6px; padding: 4px 10px;
+            font-size: 0.75rem; font-weight: 600; color: var(--text-secondary);
+            margin-bottom: 12px;
+        }
+
+        /* ─── SYMPTOM CHECKBOXES ─── */
+        .symp-list { display: flex; flex-direction: column; gap: 6px; }
+        .symp-item {
+            display: flex; align-items: center; gap: 12px;
+            padding: 9px 12px; border-radius: 6px;
+            background: var(--bg-inset); border: 1px solid var(--border-color); cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease; user-select: none;
+        }
+        .symp-item:hover { background: var(--bg-card-hover); border-color: var(--border-color-hover); }
+        .symp-item.sel { background: rgba(59, 130, 246, 0.08); border-color: var(--accent-blue); }
+        .chk {
+            width: 18px; height: 18px; border-radius: 4px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-card);
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; transition: 0.15s ease;
+        }
+        .symp-item.sel .chk { background: var(--accent-blue); border-color: var(--accent-blue); }
+        .chk-ico { display: none; color: #fff; font-size: 0.65rem; font-weight: 900; }
+        .symp-item.sel .chk-ico { display: block; }
+        .stxt { font-size: 0.85rem; color: var(--text-secondary); flex: 1; line-height: 1.45; }
+        .symp-item.sel .stxt { color: var(--text-primary); font-weight: 500; }
+
+        /* ─── COUNT ─── */
+        .sel-count {
+            text-align: center; font-size: 0.76rem;
+            color: var(--text-muted); margin: 16px 0 6px;
+        }
+        .sel-count em { color: var(--accent-blue); font-family: var(--font-mono); font-style: normal; font-weight: 600; }
+
+        /* ─── BUTTONS ─── */
+        .btn-primary {
+            flex: 1; padding: 10px 18px;
+            background: #2563eb; color: #fff;
+            border: 1px solid var(--accent-blue); border-radius: 6px;
+            font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .btn-primary:hover:not(:disabled) { background: #1d4ed8; }
+        .btn-primary:disabled { opacity: 0.35; cursor: not-allowed; }
+
+        .btn-back {
+            padding: 10px 18px; background: var(--bg-card);
+            color: var(--text-secondary); border: 1px solid var(--border-color);
+            border-radius: 6px; font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease; white-space: nowrap;
+        }
+        .btn-back:hover { background: var(--bg-card-hover); border-color: var(--border-color-hover); color: var(--text-primary); }
+        .btn-row { display: flex; gap: 10px; margin-top: 16px; }
+
+        /* ─── RADIO ─── */
+        .q-block { margin-bottom: 20px; }
+        .q-num { font-family: var(--font-mono); font-size: 0.7rem; color: var(--accent-blue); letter-spacing: 0.05em; text-transform: uppercase; margin-bottom: 4px; }
+        .q-text { font-size: 0.9rem; font-weight: 600; color: var(--text-primary); margin-bottom: 10px; line-height: 1.5; }
+        .radio-list { display: flex; flex-direction: column; gap: 6px; }
+        .radio-item {
+            display: flex; align-items: center; gap: 12px;
+            padding: 9px 12px; border-radius: 6px;
+            background: var(--bg-inset); border: 1px solid var(--border-color); cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease; user-select: none;
+        }
+        .radio-item:hover { background: var(--bg-card-hover); border-color: var(--border-color-hover); }
+        .radio-item.sel { border-color: var(--accent-blue); background: rgba(59, 130, 246, 0.08); }
+        .rcirc {
+            width: 16px; height: 16px; border-radius: 50%;
+            border: 1px solid var(--border-color); flex-shrink: 0;
+            background: var(--bg-card);
+            display: flex; align-items: center; justify-content: center; transition: 0.15s ease;
+        }
+        .radio-item.sel .rcirc { border-color: var(--accent-blue); }
+        .rdot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-blue); display: none; }
+        .radio-item.sel .rdot { display: block; }
+        .rtxt { font-size: 0.85rem; color: var(--text-secondary); }
+        .radio-item.sel .rtxt { color: var(--text-primary); font-weight: 500; }
+
+        /* ─── CONSOLE ─── */
+        .console-box {
+            background: var(--bg-inset); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 18px;
+            font-family: var(--font-mono); font-size: 0.76rem;
+            color: var(--text-secondary); min-height: 150px; line-height: 1.75; margin-bottom: 8px;
+        }
+        .c-line { opacity: 0; animation: cfade 0.2s forwards; }
+        @keyframes cfade { to { opacity: 1; } }
+
+        /* ─── RESULT ─── */
+        .result-wrap { animation: fadeUp 0.35s cubic-bezier(0.16,1,0.3,1) forwards; }
+        @keyframes fadeUp { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+
+        .diag-card {
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 8px; overflow: hidden; margin-bottom: 14px;
+        }
+        .diag-bar { height: 3px; }
+        .diag-body { padding: 20px; }
+        .diag-en { font-family: var(--font-mono); font-size: 0.68rem; letter-spacing: 0.1em; color: var(--text-muted); text-transform: uppercase; margin-bottom: 4px; }
+        .diag-ja { font-size: 1.45rem; font-weight: 700; color: var(--text-primary); margin-bottom: 16px; line-height: 1.25; }
+
+        .urg-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .urg-lbl { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
+        .urg-dots { display: flex; gap: 4px; }
+        .urg-dot { width: 10px; height: 10px; border-radius: 2px; background: var(--border-color); }
+        .urg-txt { font-size: 0.82rem; font-weight: 600; }
+
+        .sec-title {
+            font-size: 0.72rem; color: var(--text-muted);
+            text-transform: uppercase; letter-spacing: 0.08em;
+            border-left: 2px solid var(--accent-blue); padding-left: 8px;
+            margin: 18px 0 12px; font-weight: 600;
+        }
+
+        .cause-list { display: flex; flex-direction: column; gap: 8px; }
+        .cause-item { display: flex; align-items: flex-start; gap: 10px; font-size: 0.85rem; color: var(--text-secondary); line-height: 1.5; }
+        .cause-rank {
+            min-width: 20px; height: 20px; border-radius: 4px;
+            background: var(--bg-inset); border: 1px solid var(--border-color);
+            color: var(--accent-blue); font-family: var(--font-mono); font-size: 0.68rem; font-weight: 600;
+            display: flex; align-items: center; justify-content: center;
+            flex-shrink: 0; margin-top: 1px;
+        }
+
+        /* Solutions checklist */
+        .sol-item {
+            display: flex; align-items: flex-start; gap: 12px;
+            padding: 12px 14px; border-radius: 6px;
+            background: var(--bg-inset); border: 1px solid var(--border-color); margin-bottom: 8px;
+            cursor: pointer; transition: background 0.15s ease, border-color 0.15s ease; user-select: none;
+        }
+        .sol-item:hover { background: var(--bg-card-hover); border-color: var(--border-color-hover); }
+        .sol-item.done-chk { border-color: rgba(16,185,129,0.3); background: rgba(16,185,129,0.04); }
+        .sol-chk {
+            width: 18px; height: 18px; border-radius: 4px;
+            border: 1px solid var(--border-color); background: var(--bg-card);
+            flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+            transition: 0.15s ease; margin-top: 2px; font-size: 0.65rem; font-weight: 900; color: #fff;
+        }
+        .sol-item.done-chk .sol-chk { background: var(--accent-emerald); border-color: var(--accent-emerald); }
+        .sol-body { flex: 1; }
+        .sol-diff { font-family: var(--font-mono); font-size: 0.65rem; color: var(--text-muted); margin-bottom: 3px; letter-spacing: 0.04em; }
+        .sol-txt { font-size: 0.85rem; color: var(--text-secondary); line-height: 1.55; }
+        .sol-item.done-chk .sol-txt { text-decoration: line-through; color: var(--text-muted); }
+        .d1 { color: var(--accent-emerald) !important; } .d2 { color: var(--accent-amber) !important; } .d3 { color: var(--accent-red) !important; }
+
+        .warn-box {
+            background: rgba(239,68,68,0.06); border: 1px solid rgba(239,68,68,0.22);
+            border-radius: 6px; padding: 12px 15px;
+            font-size: 0.78rem; color: #fca5a5; line-height: 1.6;
+            margin-bottom: 14px; display: flex; gap: 10px; align-items: flex-start;
+        }
+        .warn-box svg { flex-shrink: 0; margin-top: 2px; color: var(--accent-red); }
+
+        .tip-box {
+            background: rgba(59,130,246,0.06); border: 1px solid rgba(59,130,246,0.2);
+            border-radius: 6px; padding: 12px 15px;
+            font-size: 0.78rem; color: #93c5fd; line-height: 1.6;
+            margin-bottom: 14px; display: flex; gap: 10px; align-items: flex-start;
+        }
+        .tip-box svg { flex-shrink: 0; margin-top: 2px; color: var(--accent-blue); }
+
+        .btn-x {
+            width: 100%; padding: 10px 16px; background: var(--bg-card); color: var(--text-primary);
+            border: 1px solid var(--border-color); border-radius: 6px;
+            font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; gap: 8px;
+            margin-bottom: 8px; transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .btn-x:hover { background: var(--bg-card-hover); border-color: var(--border-color-hover); }
+        .btn-retry {
+            width: 100%; padding: 10px 16px; background: transparent;
+            color: var(--text-secondary); border: 1px solid var(--border-color);
+            border-radius: 6px; font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer; transition: 0.15s ease;
+        }
+        .btn-retry:hover { color: var(--text-primary); border-color: var(--border-color-hover); background: var(--bg-card-hover); }
+
+        /* ─── SECOND OPINION ─── */
+        .so-card {
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 14px 18px;
+            display: flex; align-items: center; gap: 14px;
+            margin-bottom: 14px;
+        }
+        .so-badge {
+            font-family: var(--font-mono); font-size: 0.65rem; color: var(--accent-amber); background: rgba(245,158,11,0.1);
+            border: 1px solid rgba(245,158,11,0.25); border-radius: 4px;
+            padding: 3px 8px; white-space: nowrap; letter-spacing: 0.05em; text-transform: uppercase;
+        }
+        .so-body { flex: 1; }
+        .so-name { font-size: 0.88rem; font-weight: 600; color: var(--text-primary); }
+        .so-note { font-size: 0.72rem; color: var(--text-muted); margin-top: 2px; }
+
+        /* ─── HISTORY ─── */
+        .hist-toggle {
+            width: 100%; padding: 9px 14px;
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 6px; font-family: var(--font-sans); font-size: 0.78rem; color: var(--text-secondary);
+            cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+            margin-bottom: 14px; transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .hist-toggle:hover { border-color: var(--border-color-hover); background: var(--bg-card-hover); color: var(--text-primary); }
+        .hist-panel {
+            background: var(--bg-card); border: 1px solid var(--border-color);
+            border-radius: 8px; padding: 14px; margin-bottom: 14px;
+        }
+        .hist-item {
+            display: flex; align-items: center; gap: 10px;
+            padding: 8px 0; border-bottom: 1px solid var(--border-color); font-size: 0.82rem;
+        }
+        .hist-item:last-child { border-bottom: none; }
+        .hist-dot { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+        .hist-name { flex: 1; font-weight: 500; color: var(--text-primary); }
+        .hist-ts { font-family: var(--font-mono); font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; }
+
+        .common-notice {
+            background: rgba(245,158,11,0.06); border: 1px solid rgba(245,158,11,0.22);
+            border-radius: 6px; padding: 11px 14px; font-size: 0.78rem;
+            color: var(--accent-amber); line-height: 1.5; margin-bottom: 14px;
+            display: flex; gap: 9px; align-items: center;
+        }
+        .common-notice svg { flex-shrink: 0; }
+
+        .btn-clear-hist {
+            width: 100%; margin-top: 10px; padding: 6px 10px;
+            background: transparent; border: 1px solid rgba(239,68,68,0.25);
+            border-radius: 6px; font-size: 0.72rem; color: #f87171;
+            cursor: pointer; transition: 0.15s ease;
+        }
+        .btn-clear-hist:hover { background: rgba(239,68,68,0.08); border-color: var(--accent-red); color: var(--accent-red); }
+
+        .symp-item:focus-visible, .radio-item:focus-visible, .sol-item:focus-visible, button:focus-visible {
+            outline: 2px solid var(--accent-blue); outline-offset: 2px;
+        }
+
+        .hidden { display: none !important; }
+
+        .storage-warn {
+            background: rgba(245,158,11,0.08); border: 1px solid rgba(245,158,11,0.3);
+            border-radius: 6px; padding: 8px 12px; margin-top: 10px;
+            font-size: 0.74rem; color: var(--accent-amber); line-height: 1.5;
+        }
+
+        /* ─── CONFIRM MODAL ─── */
+        .modal-backdrop {
+            position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72);
+            display: flex; align-items: center; justify-content: center;
+            padding: 16px; z-index: 1000;
+        }
+        .modal-card {
+            width: 100%; max-width: 420px; background: var(--bg-card);
+            border: 1px solid var(--border-color); border-radius: 8px; padding: 20px;
+        }
+        .modal-title {
+            font-size: 0.95rem; font-weight: 700; color: var(--text-primary); margin-bottom: 8px;
+        }
+        .modal-desc {
+            font-size: 0.82rem; color: var(--text-secondary); line-height: 1.6; margin-bottom: 16px;
+        }
+        .modal-actions { display: flex; justify-content: flex-end; gap: 10px; }
+        .btn-danger {
+            padding: 10px 18px; background: #dc2626; color: #fff;
+            border: 1px solid var(--accent-red); border-radius: 6px;
+            font-family: var(--font-sans); font-size: 0.875rem; font-weight: 500; cursor: pointer;
+            transition: background 0.15s ease, border-color 0.15s ease;
+        }
+        .btn-danger:hover { background: #b91c1c; }
+
+        footer {
+            text-align: center; font-size: 0.72rem; color: var(--text-muted);
+            margin-top: 36px; border-top: 1px solid var(--border-color); padding-top: 24px;
+            line-height: 1.8;
+        }
+        footer a { color: var(--accent-blue); text-decoration: none; }
+        footer a:hover { text-decoration: underline; }
+        .footer-copy { margin-bottom: 8px; color: var(--text-secondary); font-size: 0.75rem; }
+        .footer-disclaimer { font-size: 0.68rem; color: var(--text-muted); line-height: 1.7; }
+
+        @media (max-width: 480px) {
+            h1 { font-size: 1.5rem; }
+            .card { padding: 16px; }
+            .sc { width: 32px; }
+            .diag-ja { font-size: 1.25rem; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ecg-svg, .c-line, .result-wrap {
+                animation: none !important;
+                opacity: 1 !important;
+                transform: none !important;
+            }
+            * { transition-duration: 0.01ms !important; }
+        }
+    </style>
+</head>
+<body>
+<div class="wrap">
+
+    <!-- ═══ HEADER ═══ -->
+    <header>
+        <div class="logo-row">
+            <div class="logo-icon">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
+                </svg>
+            </div>
+            <h1>Windowsトラブル診断</h1>
+        </div>
+        <div class="sub">Windows PC トラブルシューティングシステム</div>
+
+        <!-- ECG Animation -->
+        <div class="ecg-wrap">
+            <svg class="ecg-svg" width="560" height="38" viewBox="0 0 560 38">
+                <polyline
+                    points="0,19 36,19 44,19 48,5 52,33 56,5 60,19 110,19
+                            128,19 134,5 138,33 142,5 146,19 196,19
+                            214,19 218,5 222,33 226,5 230,19 280,19
+                            280,19 316,19 324,19 328,5 332,33 336,5 340,19 390,19
+                            408,19 414,5 418,33 422,5 426,19 476,19
+                            494,19 498,5 502,33 506,5 510,19 560,19"
+                    fill="none" stroke="#3b82f6" stroke-width="1.5"
+                    style="filter: drop-shadow(0 0 2px rgba(59,130,246,0.6));"
+                />
+            </svg>
+        </div>
+    </header>
+
+    <!-- Security badge -->
+    <div class="badge">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+        </svg>
+        <div><strong>ローカル処理（自動送信 0 件）</strong>　入力内容は外部に送信されません。処理はすべてお使いのブラウザ内で行われます（Xシェアボタン押下時のみ診断名・緊急度を送信）。<br><span style="opacity:0.85;font-size:0.7rem;">※本ツールはルールに基づく簡易診断です（AIによる診断ではありません）。</span></div>
+    </div>
+
+    <noscript>
+        <div class="warn-box" role="alert">
+            <div><strong>JavaScript が無効になっています</strong><br>この診断ツールを利用するには、ブラウザの JavaScript を有効にしてください。</div>
+        </div>
+    </noscript>
+
+    <!-- Step indicator -->
+    <div class="step-bar">
+        <div class="snw"><div class="sn active" id="sn1">1</div><div class="slbl">症状選択</div></div>
+        <div class="sc" id="sc1"></div>
+        <div class="snw"><div class="sn" id="sn2">2</div><div class="slbl">詳細確認</div></div>
+        <div class="sc" id="sc2"></div>
+        <div class="snw"><div class="sn" id="sn3">3</div><div class="slbl">診断結果</div></div>
+    </div>
+
+    <!-- ═══ STEP 1: Symptom Selection ═══ -->
+    <div id="step1">
+
+        <!-- 診断履歴 -->
+        <button class="hist-toggle" id="histToggle" aria-expanded="false" aria-controls="histPanel">
+            <span>📋 過去の診断履歴を確認する</span>
+            <span id="histArrow">▼</span>
+        </button>
+        <div id="histPanel" class="hist-panel hidden"></div>
+
+        <div class="card">
+            <div class="cat-pill">⚡ 起動・電源系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="boot_fail"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">PCが起動しない・電源が全く入らない</span></div>
+                <div class="symp-item" data-symp="slow_boot"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">起動が遅い・ログイン画面が出るまで時間がかかる</span></div>
+                <div class="symp-item" data-symp="logo_freeze"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">Windowsロゴ画面でくるくるが続き固まる</span></div>
+                <div class="symp-item" data-symp="bsod"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">ブルースクリーン（青い画面にエラーコード）が出る</span></div>
+                <div class="symp-item" data-symp="update_fail"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">Windowsアップデートが失敗する・エラーになる</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="cat-pill">🚀 パフォーマンス系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="overall_slow"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">全体的に動作が重い・もっさりする</span></div>
+                <div class="symp-item" data-symp="app_crash"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">アプリが頻繁にフリーズ・クラッシュする</span></div>
+                <div class="symp-item" data-symp="memory_error"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">「メモリが不足しています」エラーが表示される</span></div>
+                <div class="symp-item" data-symp="fan_noise"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">ファンが激しく回る・本体が非常に熱くなる</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="cat-pill">🖥️ 画面・表示系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="black_screen"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">画面が映らない・真っ黒のまま</span></div>
+                <div class="symp-item" data-symp="screen_flicker"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">画面がちらつく・縦線・ノイズが常時入る</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="cat-pill">🌐 ネットワーク系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="no_internet"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">インターネットに接続できない</span></div>
+                <div class="symp-item" data-symp="wifi_slow"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">Wi-Fiが遅い・頻繁に途切れる・ブチブチ切れる</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="cat-pill">🔊 サウンド・デバイス系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="no_sound"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">音が出ない・音量設定がおかしい</span></div>
+                <div class="symp-item" data-symp="device_unrecognized"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">USBデバイスを認識しない・接続が不安定</span></div>
+                <div class="symp-item" data-symp="keyboard_mouse"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">キーボード・マウスが反応しない</span></div>
+                <div class="symp-item" data-symp="bluetooth_issue"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">Bluetoothデバイスが繋がらない・頻繁に切断される</span></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="cat-pill">💾 ストレージ・データ系</div>
+            <div class="symp-list">
+                <div class="symp-item" data-symp="disk_full"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">ディスクの空き容量がほぼない・赤く表示されている</span></div>
+                <div class="symp-item" data-symp="file_error"><div class="chk"><span class="chk-ico">✓</span></div><span class="stxt">ファイルが開けない・「書き込みできません」エラー</span></div>
+            </div>
+        </div>
+
+        <div class="sel-count">現在の選択症状数: <em id="sympCount">0</em> 件（1件以上選択してください）</div>
+
+        <div class="btn-row">
+            <button class="btn-primary" id="btn1next" disabled>
+                次へ：詳細を確認する →
+            </button>
+        </div>
+
+    </div>
+
+    <!-- ═══ STEP 2: Follow-up questions ═══ -->
+    <div id="step2" class="hidden">
+        <div class="card">
+            <div id="questionsArea"></div>
+            <div class="btn-row">
+                <button class="btn-back" id="btn2back">← 戻る</button>
+                <button class="btn-primary" id="btn2diag">🔬 診断を開始する</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══ STEP 3: Diagnosis ═══ -->
+    <div id="step3" class="hidden">
+        <div class="console-box" id="consoleBox"></div>
+        <div id="resultArea" class="hidden result-wrap"></div>
+    </div>
+
+    <footer>
+        <div class="footer-copy">© 2026 Zero Dev (tk030) · <a href="LICENSE.txt" target="_blank" rel="noopener noreferrer">MIT License</a> · <a href="https://zero-dev.jp/" target="_blank" rel="noopener noreferrer">zero-dev.jp</a> · 免責</div>
+        <div class="footer-disclaimer">
+            免責事項：本ツールは無保証で提供されます（MIT License）。診断結果は参考情報です。<br>
+            Windows は Microsoft Corporation の商標です。本ツールは Microsoft とは関係のない非公式ツールです。<br>
+            画面名は Windows 11 を前提としています。Windows 10 は2025年10月にサポートが終了しています。
+        </div>
+    </footer>
+
+</div>
+<div id="confirmModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalDesc">
+    <div class="modal-card">
+        <div class="modal-title" id="confirmModalTitle">保存データの消去確認</div>
+        <p class="modal-desc" id="confirmModalDesc">過去の診断履歴とチェックリストの保存状態をすべて消去しますか？この操作は元に戻せません。</p>
+        <div class="modal-actions">
+            <button type="button" class="btn-back" id="confirmCancelBtn">キャンセル</button>
+            <button type="button" class="btn-danger" id="confirmOkBtn">消去する</button>
+        </div>
+    </div>
+</div>
+<script defer src="app.js"></script>
+</body>
+</html>
